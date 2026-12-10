@@ -124,6 +124,8 @@ h1,h2,h3,p{margin:0}
 .more{width:40px;height:40px;border-radius:8px;font:700 20px/1 var(--font-body);color:var(--muted);display:grid;place-items:center}
 .edit{grid-column:1/-1;display:grid;gap:10px;padding:10px 6px 6px 0;border-top:1px dashed var(--line);margin-top:4px}
 .edit .row .chip{flex:none}
+.edit .sub{font:600 12px var(--font-head);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:-4px}
+.chip[disabled]{opacity:.4;cursor:default}
 .edit .foot{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .edit input[type=date]{width:auto;flex:1 1 140px;padding:7px 10px}
 
@@ -275,7 +277,8 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 const CATS=[{k:'change',n:'Изменение',pl:'Изменения'},{k:'decision',n:'Решение',pl:'Решения'},{k:'order',n:'Поручение',pl:'Поручения'},{k:'question',n:'Вопрос',pl:'Вопросы'}];
 const QS=[{n:1,l:'А',t:'Важно и срочно'},{n:2,l:'Б',t:'Важно, не срочно'},{n:3,l:'В',t:'Срочно, не важно'},{n:4,l:'Г',t:'Не важно, не срочно'}];
 const qOf=t=>t.imp&&t.urg?1:t.imp?2:t.urg?3:4;
-const byC=(a,b)=>(a.c||0)-(b.c||0);
+const ok=t=>t.o!=null?t.o:(t.c||0);
+const byC=(a,b)=>ok(a)-ok(b);
 const ICON_CHECK='<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const ICON_BANG='<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 3v6.2M8 12.3v.4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
 
@@ -358,6 +361,32 @@ function moveTask(id,to){
   const t=getTask(id);if(!t||!to||t.day===to)return;
   putTask(Object.assign({},t,{day:to,from:t.from||t.day,u:Date.now()}));
 }
+const QF={1:[true,true],2:[true,false],3:[false,true],4:[false,false]};
+function secList(D,q,skipId){const T=today();return dayTasks(D,T).filter(x=>qOf(x)===q&&x.id!==skipId).sort(byC)}
+function ctxList(t,q){return ui.view==='day'?secList(ui.day,q,t.id):S.tasks.filter(x=>x.day===t.day&&qOf(x)===q&&x.id!==t.id).sort(byC)}
+function putOrder(t,q,key){
+  ui.focusId=t.id;
+  putTask(Object.assign({},t,{imp:QF[q][0],urg:QF[q][1],o:key,u:Date.now()}));
+}
+function moveV(id,dir){
+  const t=getTask(id);if(!t)return;
+  const q=qOf(t),list=secList(ui.day,q),i=list.findIndex(x=>x.id===id);if(i<0)return;
+  if(dir<0){
+    if(i>0){const prev=list[i-1],pp=list[i-2];putOrder(t,q,pp?(ok(pp)+ok(prev))/2:ok(prev)-1000)}
+    else if(q>1){const l2=secList(ui.day,q-1,id);putOrder(t,q-1,l2.length?ok(l2[l2.length-1])+1000:ok(t))}
+  }else{
+    if(i<list.length-1){const nx=list[i+1],nn=list[i+2];putOrder(t,q,nn?(ok(nx)+ok(nn))/2:ok(nx)+1000)}
+    else if(q<4){const l2=secList(ui.day,q+1,id);putOrder(t,q+1,l2.length?ok(l2[0])-1000:ok(t))}
+  }
+}
+function moveTop(id){
+  const t=getTask(id);if(!t)return;const q=qOf(t),l=ctxList(t,q);
+  putOrder(t,q,l.length?Math.min(ok(l[0]),ok(t))-1000:ok(t));
+}
+function setSection(id,q){
+  const t=getTask(id);if(!t||qOf(t)===q)return;
+  const l=ctxList(t,q);putOrder(t,q,l.length?ok(l[0])-1000:ok(t));
+}
 function parseLines(s){return s.split(/\r?\n/).map(l=>l.replace(/^\s*(?:[-–—•*·▪●○]+|\d+[.)])\s*/,'').trim()).filter(Boolean)}
 function addTasks(lines,day,imp,urg){
   const now=Date.now();
@@ -420,7 +449,9 @@ function editHtml(t,T){
   const id=esc(t.id);
   return '<div class="edit">'+
     '<label class="sr" for="ed-'+id+'">Текст задачи</label><textarea id="ed-'+id+'" rows="2" data-field="text" data-id="'+id+'">'+esc(t.text)+'</textarea>'+
-    '<div class="row"><button class="chip" data-act="flip" data-f="imp" data-id="'+id+'" aria-pressed="'+!!t.imp+'">Важно</button><button class="chip" data-act="flip" data-f="urg" data-id="'+id+'" aria-pressed="'+!!t.urg+'">Срочно</button></div>'+
+    '<div class="sub">Раздел</div><div class="row">'+['А · важно и срочно','Б · важно','В · срочно','Г · не важно'].map((x,i)=>'<button class="chip" data-act="sect" data-q="'+(i+1)+'" data-id="'+id+'" aria-pressed="'+(qOf(t)===i+1)+'">'+x+'</button>').join('')+'</div>'+
+    (ui.view==='day'?(function(){const q=qOf(t),l=secList(ui.day,q),i=l.findIndex(x=>x.id===t.id);return '<div class="sub">Порядок в списке дня</div><div class="row"><button class="chip" data-act="up" data-id="'+id+'"'+(q===1&&i===0?' disabled':'')+'>▲ Выше</button><button class="chip" data-act="down" data-id="'+id+'"'+(q===4&&i===l.length-1?' disabled':'')+'>▼ Ниже</button><button class="chip" data-act="top" data-id="'+id+'"'+(i===0?' disabled':'')+'>В начало раздела</button></div>'})():'')+
+    '<div class="sub">Перенос по дням</div>'+
     '<div class="row"><button class="chip" data-act="move" data-n="-1" data-id="'+id+'">← на день раньше</button><button class="chip" data-act="move" data-n="1" data-id="'+id+'">на день позже →</button></div>'+
     '<div class="row"><button class="chip" data-act="moveto" data-to="today" data-id="'+id+'">На сегодня</button><button class="chip" data-act="moveto" data-to="tomorrow" data-id="'+id+'">На завтра</button>'+
     '<label class="sr" for="dt-'+id+'">Перенести на дату</label><input type="date" id="dt-'+id+'" data-field="date" data-id="'+id+'" value="'+esc(t.day)+'"></div>'+
@@ -429,7 +460,7 @@ function editHtml(t,T){
 }
 function rowHtml(t,num,D,T,showDay){
   const st=status(t,T),id=esc(t.id);
-  return '<li class="task '+st+'">'+
+  return '<li class="task '+st+'" data-tid="'+id+'">'+
     '<span class="num">'+num+'.</span>'+chkHtml(t,st,false)+
     '<div class="tx"><span class="txt">'+esc(t.text)+'</span>'+badges(t,D,T,st,showDay)+'</div>'+
     '<button class="more" data-act="edit" data-id="'+id+'" aria-label="Изменить задачу" aria-expanded="'+(ui.editId===t.id)+'">⋯</button>'+
@@ -603,6 +634,7 @@ function render(){
     else renderNotes();
     syncAdd();
   }
+  if(ui.focusId){const f=document.querySelector('[data-tid="'+ui.focusId+'"]');ui.focusId=null;if(f){const r=f.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-20)f.scrollIntoView({block:'center'})}}
   if(keep){const el=document.getElementById(keep.id);if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.s,keep.e)}catch(e){}}}
 }
 let tt;
@@ -632,6 +664,10 @@ document.addEventListener('click',e=>{
     case 'toggle':toggle(id);break;
     case 'edit':ui.editId=ui.editId===id?null:id;ui.delId=null;render();break;
     case 'closeedit':ui.editId=null;ui.delId=null;render();break;
+    case 'up':moveV(id,-1);break;
+    case 'down':moveV(id,1);break;
+    case 'top':moveTop(id);break;
+    case 'sect':setSection(id,Number(el.dataset.q));break;
     case 'flip':{const t=getTask(id);if(t)putTask(Object.assign({},t,{[el.dataset.f]:!t[el.dataset.f],u:Date.now()}));break}
     case 'move':{const t=getTask(id);if(t)moveTask(id,addDays(t.day,Number(el.dataset.n)));break}
     case 'moveto':moveTask(id,el.dataset.to==='today'?T:addDays(T,1));break;
