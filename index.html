@@ -41,7 +41,10 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
 button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 input,textarea,select{font:inherit;font-size:16px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;min-width:0}
-textarea{resize:vertical;line-height:1.4}
+textarea{resize:vertical;line-height:1.45}
+textarea.grow{min-height:8.5em;max-height:55vh}
+.edit textarea.grow{min-height:7em}
+#noteText.grow{min-height:6em}
 h1,h2,h3,p{margin:0}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -108,6 +111,12 @@ h1,h2,h3,p{margin:0}
 .task.ok{background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}
 .task.late{background:var(--late-bg);border-color:color-mix(in srgb,var(--late) 40%,var(--line))}
 .task.bad{background:var(--bad-bg);border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+.txt .tt{font-weight:600}
+.txt .ln{margin-top:2px}
+.txt .gap{height:.5em}
+.txt .li{display:flex;gap:.45em;margin-top:2px}
+.txt .mk{flex:none;min-width:1.5em;color:var(--muted);font-variant-numeric:tabular-nums}
+.task.ok .txt *{text-decoration:line-through;text-decoration-thickness:1px}
 .num{font:500 13px var(--font-mono);color:var(--muted);padding-top:5px;text-align:right}
 .chk{position:relative;width:30px;height:30px;border-radius:50%;border:2px solid var(--muted);display:grid;place-items:center;color:#fff;flex:none}
 .chk::after{content:"";position:absolute;inset:-7px}
@@ -208,10 +217,12 @@ h1,h2,h3,p{margin:0}
       <div id="dayNav"></div>
       <form id="addForm" class="card add">
         <label class="sr" for="newText">Новые задачи</label>
-        <textarea id="newText" rows="3" placeholder="Новая задача. Каждая строка станет отдельной задачей, можно вставить готовый список."></textarea>
+        <textarea id="newText" class="grow li-ed" rows="6" placeholder="Задача или список. Например:&#10;Закупка на объект&#10;1. Арматура&#10;2. Бетон"></textarea>
+        <p class="hint">Заголовок, ниже пункты «1.», «-», «•»: Enter продолжает список, на пустом пункте заканчивает. Пустая строка начинает новую задачу.</p>
         <div class="row">
           <button type="button" class="chip" id="newImp" data-act="newimp" aria-pressed="false">Важно</button>
           <button type="button" class="chip" id="newUrg" data-act="newurg" aria-pressed="false">Срочно</button>
+          <button type="button" class="chip" id="newSplit" data-act="newsplit" aria-pressed="false">Каждая строка отдельная задача</button>
         </div>
         <div class="addday">
           <span class="hint">На день:</span>
@@ -231,7 +242,7 @@ h1,h2,h3,p{margin:0}
     <section id="vNotes" hidden>
       <form id="noteForm" class="card add">
         <label class="sr" for="noteText">Изменение по проекту</label>
-        <textarea id="noteText" rows="3" placeholder="Что изменилось или о чём договорились: устно на площадке, по телефону, в переписке."></textarea>
+        <textarea id="noteText" class="grow li-ed" rows="4" placeholder="Что изменилось или о чём договорились: устно на площадке, по телефону, в переписке."></textarea>
         <div class="row" id="noteCats"></div>
         <div class="row"><button type="button" class="chip" id="micBtn" data-act="mic" aria-pressed="false" hidden><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" style="vertical-align:-2px;margin-right:6px"><rect x="5.5" y="1.5" width="5" height="8" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 7.5a5 5 0 0 0 10 0M8 12.5v2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span id="micLabel">Надиктовать</span></button><span id="partial" class="hint" aria-live="polite"></span></div>
         <p class="hint">Печатайте как обычно. Голосом: значок микрофона на клавиатуре телефона.</p>
@@ -357,6 +368,13 @@ function toggle(id){
   if(t.done){n.done=false;n.doneDate=null}else{n.done=true;n.doneDate=today()}
   putTask(n);
 }
+function setDoneDate(id,d){
+  const t=getTask(id),T=today();if(!t||!t.done||!d)return;
+  if(d>T)d=T;if(d===t.doneDate)return;
+  ui.focusId=id;
+  putTask(Object.assign({},t,{doneDate:d,u:Date.now()}));
+  toast('Дата выполнения: '+fmtFull(d));
+}
 function moveTask(id,to){
   const t=getTask(id);if(!t||!to||t.day===to)return;
   putTask(Object.assign({},t,{day:to,from:t.from||t.day,u:Date.now()}));
@@ -386,6 +404,22 @@ function moveTop(id){
 function setSection(id,q){
   const t=getTask(id);if(!t||qOf(t)===q)return;
   const l=ctxList(t,q);putOrder(t,q,l.length?ok(l[0])-1000:ok(t));
+}
+const LI_RE=/^(\s*)(\d+[.)]|[-–—•*·▪])\s+(.*)$/;
+function textHtml(text){
+  const lines=String(text).replace(/\s+$/,'').split('\n');
+  if(lines.length===1)return esc(lines[0]);
+  return lines.map((l,i)=>{
+    const m=l.match(LI_RE);
+    if(m)return '<div class="li" style="padding-left:'+(Math.min(m[1].length,8)*.5)+'em"><span class="mk">'+esc(m[2])+'</span><span>'+esc(m[3])+'</span></div>';
+    if(!l.trim())return '<div class="gap"></div>';
+    return '<div class="'+(i===0?'tt':'ln')+'">'+esc(l)+'</div>';
+  }).join('');
+}
+const firstLine=t=>{const l=String(t).split('\n').filter(x=>x.trim());return (l[0]||'')+(l.length>1?' (+'+(l.length-1)+')':'')};
+const indentRest=t=>String(t).replace(/\s+$/,'').split('\n').map((l,i)=>i?'     '+l:l).join('\n');
+function parseBlocks(s){
+  return s.replace(/\r/g,'').split(/\n[ \t]*\n/).map(b=>b.split('\n').map(l=>l.replace(/[ \t]+$/,'')).join('\n').replace(/^\n+|\n+$/g,'')).filter(b=>b.trim());
 }
 function parseLines(s){return s.split(/\r?\n/).map(l=>l.replace(/^\s*(?:[-–—•*·▪●○]+|\d+[.)])\s*/,'').trim()).filter(Boolean)}
 function addTasks(lines,day,imp,urg){
@@ -437,6 +471,7 @@ function badges(t,D,T,st,showDay){
   if(st==='bad')b.push('<span class="bd bad">'+(D<T?'не выполнено, перенесено':'задержано '+diffDays(T,t.day)+' дн.')+'</span>');
   if(st==='late')b.push('<span class="bd late">с опозданием '+diffDays(t.doneDate,t.day)+' дн.</span>');
   if(st==='ok')b.push('<span class="bd ok">в срок</span>');
+  if(t.done&&t.doneDate&&t.doneDate!==t.day)b.push('<span class="bd">выполнено '+fmtShort(t.doneDate)+'</span>');
   if(t.from&&t.from!==t.day)b.push('<span class="bd">с '+fmtShort(t.from)+'</span>');
   if(showDay)b.push('<span class="bd">на '+fmtShort(t.day)+'</span>');
   return b.length?'<div class="bds">'+b.join('')+'</div>':'';
@@ -448,10 +483,11 @@ function chkHtml(t,st,sm){
 function editHtml(t,T){
   const id=esc(t.id);
   return '<div class="edit">'+
-    '<label class="sr" for="ed-'+id+'">Текст задачи</label><textarea id="ed-'+id+'" rows="2" data-field="text" data-id="'+id+'">'+esc(t.text)+'</textarea>'+
+    '<label class="sr" for="ed-'+id+'">Текст задачи</label><textarea id="ed-'+id+'" class="grow li-ed" rows="5" data-field="text" data-id="'+id+'">'+esc(t.text)+'</textarea>'+
     '<div class="sub">Раздел</div><div class="row">'+['А · важно и срочно','Б · важно','В · срочно','Г · не важно'].map((x,i)=>'<button class="chip" data-act="sect" data-q="'+(i+1)+'" data-id="'+id+'" aria-pressed="'+(qOf(t)===i+1)+'">'+x+'</button>').join('')+'</div>'+
     (ui.view==='day'?(function(){const q=qOf(t),l=secList(ui.day,q),i=l.findIndex(x=>x.id===t.id);return '<div class="sub">Порядок в списке дня</div><div class="row"><button class="chip" data-act="up" data-id="'+id+'"'+(q===1&&i===0?' disabled':'')+'>▲ Выше</button><button class="chip" data-act="down" data-id="'+id+'"'+(q===4&&i===l.length-1?' disabled':'')+'>▼ Ниже</button><button class="chip" data-act="top" data-id="'+id+'"'+(i===0?' disabled':'')+'>В начало раздела</button></div>'})():'')+
-    '<div class="sub">Перенос по дням</div>'+
+    (t.done?(function(){const dd=t.doneDate||t.day;return '<div class="sub">Дата выполнения: '+fmtFull(dd)+'</div><p class="hint" style="margin:0">Если задачу сделали раньше, чем отметили, укажите фактическую дату.</p><div class="row"><button class="chip" data-act="dmove" data-n="-1" data-id="'+id+'">← на день раньше</button><button class="chip" data-act="dmove" data-n="1" data-id="'+id+'"'+(dd>=T?' disabled':'')+'>на день позже →</button></div><div class="row"><button class="chip" data-act="dset" data-back="0" data-id="'+id+'">Сегодня</button><button class="chip" data-act="dset" data-back="1" data-id="'+id+'">Вчера</button><button class="chip" data-act="dset" data-back="2" data-id="'+id+'">Позавчера</button><label class="sr" for="dd-'+id+'">Дата выполнения</label><input type="date" id="dd-'+id+'" data-field="ddate" data-id="'+id+'" max="'+T+'" value="'+esc(dd)+'"></div>'})():'')+
+    '<div class="sub">'+(t.done?'Плановый день: '+fmtFull(t.day):'Перенос по дням')+'</div>'+
     '<div class="row"><button class="chip" data-act="move" data-n="-1" data-id="'+id+'">← на день раньше</button><button class="chip" data-act="move" data-n="1" data-id="'+id+'">на день позже →</button></div>'+
     '<div class="row"><button class="chip" data-act="moveto" data-to="today" data-id="'+id+'">На сегодня</button><button class="chip" data-act="moveto" data-to="tomorrow" data-id="'+id+'">На завтра</button>'+
     '<label class="sr" for="dt-'+id+'">Перенести на дату</label><input type="date" id="dt-'+id+'" data-field="date" data-id="'+id+'" value="'+esc(t.day)+'"></div>'+
@@ -462,7 +498,7 @@ function rowHtml(t,num,D,T,showDay){
   const st=status(t,T),id=esc(t.id);
   return '<li class="task '+st+'" data-tid="'+id+'">'+
     '<span class="num">'+num+'.</span>'+chkHtml(t,st,false)+
-    '<div class="tx"><span class="txt">'+esc(t.text)+'</span>'+badges(t,D,T,st,showDay)+'</div>'+
+    '<div class="tx"><div class="txt">'+textHtml(t.text)+'</div>'+badges(t,D,T,st,showDay)+'</div>'+
     '<button class="more" data-act="edit" data-id="'+id+'" aria-label="Изменить задачу" aria-expanded="'+(ui.editId===t.id)+'">⋯</button>'+
     (ui.editId===t.id?editHtml(t,T):'')+'</li>';
 }
@@ -520,9 +556,9 @@ function monthReport(m){
     out+='Нед. '+(i+1)+' ('+weekLabel(r[0],r[1])+'): всего '+wl.length+', в срок '+wc.ok+', с опозданием '+wc.late+', задержано '+wc.bad+', в работе '+wc.open+'\n';
   });
   const op=list.filter(t=>!t.done).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:0);
-  if(op.length){out+='\nНЕ ВЫПОЛНЕНО ('+op.length+')\n';op.forEach(t=>{out+='• '+fmtShort(t.day)+' — '+t.text+'\n'})}
+  if(op.length){out+='\nНЕ ВЫПОЛНЕНО ('+op.length+')\n';op.forEach(t=>{out+='• '+fmtShort(t.day)+' — '+indentRest(t.text)+'\n'})}
   const late=list.filter(t=>t.done&&t.doneDate>t.day).sort((x,y)=>x.day<y.day?-1:x.day>y.day?1:0);
-  if(late.length){out+='\nВЫПОЛНЕНО С ОПОЗДАНИЕМ ('+late.length+')\n';late.forEach(t=>{out+='• '+fmtShort(t.day)+' → '+fmtShort(t.doneDate)+' — '+t.text+'\n'})}
+  if(late.length){out+='\nВЫПОЛНЕНО С ОПОЗДАНИЕМ ('+late.length+')\n';late.forEach(t=>{out+='• '+fmtShort(t.day)+' → '+fmtShort(t.doneDate)+' — '+indentRest(t.text)+'\n'})}
   const nn=S.notes.filter(n=>noteDay(n)>=b[0]&&noteDay(n)<=b[1]);
   out+='\nЗАПИСИ ОБ ИЗМЕНЕНИЯХ: '+nn.length+notesBlock(nn);
   return out.trim();
@@ -537,7 +573,7 @@ function renderPeriod(){
     days.forEach(D=>{
       const dl=dayTasks(D,T).sort((a,b2)=>qOf(a)-qOf(b2)||byC(a,b2)),cc=counts(dl,T),doneN=cc.ok+cc.late;
       h+='<section class="wk-day'+(D<b[0]||D>b[1]?' out':'')+'"><div class="wk-h'+(D===T?' today':'')+'"><h3>'+esc(fmtWk(D))+'</h3><span class="cnt">'+(dl.length?doneN+' / '+dl.length:'')+'</span></div>';
-      h+=dl.map(t=>{const st=status(t,T);return '<div class="wt '+st+'">'+chkHtml(t,st,true)+'<span class="ql" style="--c:var(--p'+qOf(t)+')">'+QS[qOf(t)-1].l+'</span><button class="wtx" data-act="openday" data-day="'+D+'">'+esc(t.text)+'</button></div>'}).join('');
+      h+=dl.map(t=>{const st=status(t,T);return '<div class="wt '+st+'">'+chkHtml(t,st,true)+'<span class="ql" style="--c:var(--p'+qOf(t)+')">'+QS[qOf(t)-1].l+'</span><button class="wtx" data-act="openday" data-day="'+D+'">'+esc(firstLine(t.text))+'</button></div>'}).join('');
       h+=dl.length?'':'<div class="wk-empty">нет задач</div>';
       h+='<button class="wk-add" data-act="addfor" data-day="'+D+'">+ добавить на этот день</button></section>';
     });
@@ -611,7 +647,7 @@ function renderNotes(){
 }
 function syncAdd(){
   const inp=$('#newDay');if(inp&&document.activeElement!==inp&&!ui.addDay)inp.value=ui.day;
-  $('#newImp').setAttribute('aria-pressed',ui.imp);$('#newUrg').setAttribute('aria-pressed',ui.urg);
+  $('#newSplit').setAttribute('aria-pressed',!!ui.split);$('#newImp').setAttribute('aria-pressed',ui.imp);$('#newUrg').setAttribute('aria-pressed',ui.urg);
 }
 function render(){
   const a=document.activeElement;let keep=null;
@@ -636,6 +672,7 @@ function render(){
   }
   if(ui.focusId){const f=document.querySelector('[data-tid="'+ui.focusId+'"]');ui.focusId=null;if(f){const r=f.getBoundingClientRect();if(r.top<60||r.bottom>innerHeight-20)f.scrollIntoView({block:'center'})}}
   if(keep){const el=document.getElementById(keep.id);if(el){el.value=keep.v;el.focus();try{el.setSelectionRange(keep.s,keep.e)}catch(e){}}}
+  growAll();
 }
 let tt;
 function toast(m){const e=$('#toast');e.textContent=m;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{e.hidden=true},2800)}
@@ -664,6 +701,9 @@ document.addEventListener('click',e=>{
     case 'toggle':toggle(id);break;
     case 'edit':ui.editId=ui.editId===id?null:id;ui.delId=null;render();break;
     case 'closeedit':ui.editId=null;ui.delId=null;render();break;
+    case 'dmove':{const t=getTask(id);if(t)setDoneDate(id,addDays(t.doneDate||t.day,Number(el.dataset.n)));break}
+    case 'dset':setDoneDate(id,addDays(T,-Number(el.dataset.back)));break;
+    case 'newsplit':ui.split=!ui.split;syncAdd();break;
     case 'up':moveV(id,-1);break;
     case 'down':moveV(id,1);break;
     case 'top':moveTop(id);break;
@@ -706,24 +746,25 @@ document.addEventListener('click',e=>{
     case 'mic':{if(!dict)break;if(dict.active()){dict.stop()}else{dict.start().catch(err=>{if(err&&(err.code==='not_granted'||err.code==='unavailable')){$('#micBtn').hidden=true;toast('Голосовой ввод недоступен. Используйте микрофон на клавиатуре телефона.')}})}break}
     case 'bkcopy':{const txt=backend.exportAll(),ta=$('#bkText');let pr;try{pr=navigator.clipboard.writeText(txt)}catch(x){pr=Promise.reject(x)}pr.then(()=>toast('Копия скопирована'),()=>{ta.value=txt;ta.focus();ta.select();toast('Скопируйте текст вручную')});break}
     case 'bkrestore':{const ta=$('#bkText');if(!ta.value.trim()){toast('Сначала вставьте копию в поле выше');break}if(!ui.bkArm){ui.bkArm=true;el.textContent='Точно заменить все данные? Нажмите ещё раз';break}ui.bkArm=false;el.textContent='Восстановить из вставленной копии';try{backend.importAll(ta.value);ta.value='';toast('Данные восстановлены')}catch(x){toast('Не удалось прочитать копию')}break}
-    case 'n2task':{const n=S.notes.filter(x=>x.id===id)[0];if(n){addTasks([n.text.replace(/\s*\n\s*/g,' ')],addDays(T,1),false,false);toast('Задача добавлена на завтра')}break}
+    case 'n2task':{const n=S.notes.filter(x=>x.id===id)[0];if(n){addTasks([n.text],addDays(T,1),false,false);toast('Задача добавлена на завтра')}break}
   }
 });
 document.addEventListener('change',e=>{
   const el=e.target;if(!(el instanceof Element))return;
   const f=el.dataset.field;
-  if(f==='text'){const t=getTask(el.dataset.id),v=el.value.trim();if(t&&v&&v!==t.text){quiet=true;try{putTask(Object.assign({},t,{text:v,u:Date.now()}))}finally{quiet=false}}}
+  if(f==='text'){const t=getTask(el.dataset.id),v=el.value.replace(/[ \t]+$/gm,'').trim();if(t&&v&&v!==t.text){quiet=true;try{putTask(Object.assign({},t,{text:v,u:Date.now()}))}finally{quiet=false}}}
   else if(f==='date'){if(el.value)moveTask(el.dataset.id,el.value)}
+  else if(f==='ddate'){if(el.value)setDoneDate(el.dataset.id,el.value)}
   else if(el.id==='jumpDate'){if(el.value)setDay(el.value)}
   else if(el.id==='newDay'){ui.addDay=true}
 });
 document.addEventListener('submit',e=>{
   const f=e.target;if(!(f instanceof Element))return;e.preventDefault();
   if(f.id==='addForm'){
-    const lines=parseLines($('#newText').value);if(!lines.length)return;
+    const lines=ui.split?parseLines($('#newText').value):parseBlocks($('#newText').value);if(!lines.length)return;
     const day=$('#newDay').value||ui.day;
     addTasks(lines,day,ui.imp,ui.urg);
-    $('#newText').value='';ui.imp=false;ui.urg=false;syncAdd();
+    $('#newText').value='';ui.imp=false;ui.urg=false;syncAdd();growAll();
     toast('Добавлено задач: '+lines.length+', день: '+fmtShort(day));
   }else if(f.id==='noteForm'){
     const tx=$('#noteText').value.trim();if(!tx)return;
@@ -744,6 +785,39 @@ document.addEventListener('keydown',e=>{
     if(t&&t.id==='noteText'){e.preventDefault();$('#noteForm').requestSubmit()}
   }
 });
+function growOne(ta){
+  if(ta.offsetParent===null)return;
+  ta.style.height='auto';
+  ta.style.height=Math.min(ta.scrollHeight+2,Math.round(innerHeight*0.55))+'px';
+}
+function growAll(){document.querySelectorAll('textarea.grow').forEach(growOne)}
+function insertAtCaret(ta,txt){
+  let ok=false;
+  try{ok=document.execCommand('insertText',false,txt)}catch(e){}
+  if(!ok){ta.setRangeText(txt,ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input',{bubbles:true}))}
+}
+function continueList(ta){
+  if(ta.selectionStart!==ta.selectionEnd)return false;
+  const v=ta.value,pos=ta.selectionStart,ls=v.lastIndexOf('\n',pos-1)+1,line=v.slice(ls,pos);
+  const n=line.match(/^(\s*)(\d+)([.)])\s(.*)$/),b=n?null:line.match(/^(\s*)([-–—•*·▪])\s(.*)$/);
+  const m=n||b;if(!m)return false;
+  const rest=n?n[4]:b[3];
+  if(!rest.trim()){ta.setSelectionRange(ls,pos);let ok=false;try{ok=document.execCommand('delete')}catch(e){}if(!ok||ta.value===v){ta.setRangeText('',ls,pos,'end');ta.dispatchEvent(new Event('input',{bubbles:true}))}return true}
+  insertAtCaret(ta,'\n'+(n?n[1]+(Number(n[2])+1)+n[3]+' ':b[1]+b[2]+' '));
+  return true;
+}
+document.addEventListener('keydown',e=>{
+  const ta=e.target;
+  if(e.key!=='Enter'||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing)return;
+  if(ta instanceof HTMLTextAreaElement&&ta.classList.contains('li-ed')&&continueList(ta))e.preventDefault();
+});
+document.addEventListener('beforeinput',e=>{
+  const ta=e.target;
+  if(e.inputType!=='insertLineBreak'&&e.inputType!=='insertParagraph')return;
+  if(ta instanceof HTMLTextAreaElement&&ta.classList.contains('li-ed')&&continueList(ta))e.preventDefault();
+});
+document.addEventListener('input',e=>{const ta=e.target;if(ta instanceof HTMLTextAreaElement&&ta.classList.contains('grow'))growOne(ta)});
+window.addEventListener('resize',growAll);
 document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'){if(!ui.touched)ui.day=today();render()}
 });
