@@ -395,7 +395,9 @@ function moveTask(id,to){
 const QF={1:[true,true],2:[true,false],3:[false,true],4:[false,false]};
 const isMain=(t,D)=>!!t.star&&(t.star===D||(D===today()&&!t.done&&t.star<D));
 function mainList(D,skipId){return dayTasks(D,today()).filter(x=>isMain(x,D)&&x.id!==skipId).sort(byC)}
-function secList(D,q,skipId){const T=today();return dayTasks(D,T).filter(x=>qOf(x)===q&&x.id!==skipId&&!isMain(x,D)).sort(byC)}
+function secList(D,q,skipId){const T=today();return dayTasks(D,T).filter(x=>qOf(x)===q&&x.id!==skipId&&!isMain(x,D)&&!x.g).sort(byC)}
+function recList(D,skipId){return dayTasks(D,today()).filter(x=>x.g&&!isMain(x,D)&&x.id!==skipId).sort(byC)}
+const grpList=(t,D,skipId)=>isMain(t,D)?mainList(D,skipId):(t.g?recList(D,skipId):null);
 function toggleStar(id){
   const t=getTask(id);if(!t)return;
   const on=isMain(t,ui.day);ui.focusId=id;
@@ -409,8 +411,8 @@ function putOrder(t,q,key){
 }
 function moveV(id,dir){
   const t=getTask(id);if(!t)return;
-  if(isMain(t,ui.day)){
-    const l=mainList(ui.day),i=l.findIndex(x=>x.id===id);if(i<0)return;
+  if(isMain(t,ui.day)||t.g){
+    const l=grpList(t,ui.day),i=l.findIndex(x=>x.id===id);if(i<0)return;
     if(dir<0&&i>0){const pv=l[i-1],pp=l[i-2];putOrder(t,qOf(t),pp?(ok(pp)+ok(pv))/2:ok(pv)-1000)}
     else if(dir>0&&i<l.length-1){const nx=l[i+1],nn=l[i+2];putOrder(t,qOf(t),nn?(ok(nx)+ok(nn))/2:ok(nx)+1000)}
     return;
@@ -425,7 +427,7 @@ function moveV(id,dir){
   }
 }
 function moveTop(id){
-  const t=getTask(id);if(!t)return;const q=qOf(t),l=(ui.view==='day'&&isMain(t,ui.day))?mainList(ui.day,id):ctxList(t,q);
+  const t=getTask(id);if(!t)return;const q=qOf(t),l=(ui.view==='day'&&(isMain(t,ui.day)||t.g))?grpList(t,ui.day,id):ctxList(t,q);
   putOrder(t,q,l.length?Math.min(ok(l[0]),ok(t))-1000:ok(t));
 }
 function setSection(id,q){
@@ -539,8 +541,8 @@ function editHtml(t,T){
   return '<div class="edit">'+
     '<label class="sr" for="ed-'+id+'">Текст задачи</label><textarea id="ed-'+id+'" class="grow li-ed" rows="5" data-field="text" data-id="'+id+'">'+esc(t.text)+'</textarea>'+
     (ui.view==='day'?'<div class="row"><button class="chip" data-act="star" data-id="'+id+'" aria-pressed="'+isMain(t,ui.day)+'">★ Главное на этот день</button></div>':'')+
-    '<div class="sub">Раздел</div><div class="row">'+['А · важно и срочно','Б · важно','В · срочно','Г · не важно'].map((x,i)=>'<button class="chip" data-act="sect" data-q="'+(i+1)+'" data-id="'+id+'" aria-pressed="'+(qOf(t)===i+1)+'">'+x+'</button>').join('')+'</div>'+
-    (ui.view==='day'?(function(){const main=isMain(t,ui.day),q=qOf(t),l=main?mainList(ui.day):secList(ui.day,q),i=l.findIndex(x=>x.id===t.id);const upD=main?i<=0:(q===1&&i===0),dnD=main?i>=l.length-1:(q===4&&i===l.length-1);return '<div class="sub">'+(main?'Порядок в главных':'Порядок в списке дня')+'</div><div class="row"><button class="chip" data-act="up" data-id="'+id+'"'+(upD?' disabled':'')+'>▲ Выше</button><button class="chip" data-act="down" data-id="'+id+'"'+(dnD?' disabled':'')+'>▼ Ниже</button><button class="chip" data-act="top" data-id="'+id+'"'+(i<=0?' disabled':'')+'>'+(main?'В начало':'В начало раздела')+'</button></div>'})():'')+
+    (ui.view==='day'&&t.g&&!isMain(t,ui.day)?'':'<div class="sub">Раздел</div><div class="row">'+['А · важно и срочно','Б · важно','В · срочно','Г · не важно'].map((x,i)=>'<button class="chip" data-act="sect" data-q="'+(i+1)+'" data-id="'+id+'" aria-pressed="'+(qOf(t)===i+1)+'">'+x+'</button>').join('')+'</div>')+
+    (ui.view==='day'?(function(){const main=isMain(t,ui.day),grp=main||!!t.g,q=qOf(t),l=grp?grpList(t,ui.day):secList(ui.day,q),i=l.findIndex(x=>x.id===t.id);const upD=grp?i<=0:(q===1&&i===0),dnD=grp?i>=l.length-1:(q===4&&i===l.length-1);return '<div class="sub">'+(main?'Порядок в главных':(grp?'Порядок в повторяющихся':'Порядок в списке дня'))+'</div><div class="row"><button class="chip" data-act="up" data-id="'+id+'"'+(upD?' disabled':'')+'>▲ Выше</button><button class="chip" data-act="down" data-id="'+id+'"'+(dnD?' disabled':'')+'>▼ Ниже</button><button class="chip" data-act="top" data-id="'+id+'"'+(i<=0?' disabled':'')+'>'+(grp?'В начало':'В начало раздела')+'</button></div>'})():'')+
     (t.done?(function(){const dd=t.doneDate||t.day;return '<div class="sub">Дата выполнения: '+fmtFull(dd)+'</div><p class="hint" style="margin:0">Если задачу сделали раньше, чем отметили, укажите фактическую дату.</p><div class="row"><button class="chip" data-act="dmove" data-n="-1" data-id="'+id+'">← на день раньше</button><button class="chip" data-act="dmove" data-n="1" data-id="'+id+'"'+(dd>=T?' disabled':'')+'>на день позже →</button></div><div class="row"><button class="chip" data-act="dset" data-back="0" data-id="'+id+'">Сегодня</button><button class="chip" data-act="dset" data-back="1" data-id="'+id+'">Вчера</button><button class="chip" data-act="dset" data-back="2" data-id="'+id+'">Позавчера</button><label class="sr" for="dd-'+id+'">Дата выполнения</label><input type="date" id="dd-'+id+'" data-field="ddate" data-id="'+id+'" max="'+T+'" value="'+esc(dd)+'"></div>'})():'')+
     '<div class="sub">'+(t.done?'Плановый день: '+fmtFull(t.day):'Перенос по дням')+'</div>'+
     '<div class="row"><button class="chip" data-act="move" data-n="-1" data-id="'+id+'">← на день раньше</button><button class="chip" data-act="move" data-n="1" data-id="'+id+'">на день позже →</button></div>'+
@@ -553,7 +555,7 @@ function starBtn(t,on){
   return '<button class="starb'+(on?' on':'')+'" data-act="star" data-id="'+esc(t.id)+'" aria-pressed="'+on+'" aria-label="'+(on?'Снять отметку главной задачи':'Отметить главной задачей дня')+'">'+'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 6.2 6.7.7-5 4.5 1.4 6.6L12 17.3 6.1 20.8l1.4-6.6-5-4.5 6.7-.7z" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>'+'</button>';
 }
 function rowHtml(t,num,D,T,showDay){
-  const st=status(t,T),id=esc(t.id),dayv=ui.view==='day',main=dayv&&isMain(t,D);
+  const st=status(t,T),id=esc(t.id),dayv=ui.view==='day',main=dayv&&(isMain(t,D)||!!t.g);
   let bd=badges(t,D,T,st,showDay);
   if(main){const qb='<span class="ql" style="--c:var(--p'+qOf(t)+')">'+QS[qOf(t)-1].l+'</span>';bd=bd?bd.replace('<div class="bds">','<div class="bds">'+qb):'<div class="bds">'+qb+'</div>'}
   return '<li class="task '+st+'" data-tid="'+id+'">'+
@@ -587,11 +589,14 @@ function renderDay(){
     '<button class="nb" data-act="daynext" aria-label="Следующий день">›</button></div>'+
     '<div class="jump"><button class="chip" data-act="gotoday" data-to="today">Сегодня</button><button class="chip" data-act="gotoday" data-to="tomorrow">Завтра</button>'+
     '<label class="sr" for="jumpDate">Перейти к дате</label><input type="date" id="jumpDate" value="'+D+'"></div>'+statsHtml(c,list.length);
-  const mains=list.filter(t=>isMain(t,D)).sort(byC),rest=list.filter(t=>!isMain(t,D));
+  const mains=list.filter(t=>isMain(t,D)).sort(byC),recs=list.filter(t=>t.g&&!isMain(t,D)).sort(byC),rest=list.filter(t=>!isMain(t,D)&&!t.g);
+  const rdone=recs.filter(t=>t.done).length;
+  const rh='<section class="sec"><div class="sec-h" style="--c:var(--accent)"><span class="sw"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span><h3>Повторяющиеся задачи</h3><span class="cnt">'+(recs.length?rdone+' / '+recs.length:'')+'</span></div>'+
+    (recs.length?'<ul class="tl">'+recs.map((t,i)=>rowHtml(t,i+1,D,T,false)).join('')+'</ul>':'<p class="none">нет задач</p>')+'</section>';
   const mdone=mains.filter(t=>t.done).length,ttl=D===T?'Главное на сегодня':'Главное на этот день';
   let mh='<section class="sec"><div class="sec-h" style="--c:var(--star)"><span class="sw"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 2.8l2.8 6.2 6.7.7-5 4.5 1.4 6.6L12 17.3 6.1 20.8l1.4-6.6-5-4.5 6.7-.7z" fill="currentColor"/></svg></span><h3>'+ttl+'</h3><span class="cnt">'+(mains.length?mdone+' / '+mains.length:'')+'</span></div>';
-  mh+=mains.length?'<ul class="tl">'+mains.map((t,i)=>rowHtml(t,i+1,D,T,false)).join('')+'</ul>':'<p class="none">Не выбрано. Нажмите звёздочку у самых главных задач, лучше не больше трёх.</p>';
-  $('#dayList').innerHTML=mh+'</section>'+sectionsHtml(rest,D,T,false,undefined,mains.length);
+  mh+=mains.length?'<ul class="tl">'+mains.map((t,i)=>rowHtml(t,recs.length+i+1,D,T,false)).join('')+'</ul>':'<p class="none">Не выбрано. Нажмите звёздочку у самых главных задач, лучше не больше трёх.</p>';
+  $('#dayList').innerHTML=rh+mh+'</section>'+sectionsHtml(rest,D,T,false,undefined,recs.length+mains.length);
 }
 const MONS=['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
 const monthBounds=m=>{const d=parse(m+'-01');return [m+'-01',ymd(new Date(d.getFullYear(),d.getMonth()+1,0))]};
