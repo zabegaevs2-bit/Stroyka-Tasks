@@ -135,7 +135,6 @@ h1,h2,h3,p{margin:0}
 .task.ok .txt,.wt.ok .wtx{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1px}
 .bds{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
 .bd{font:600 11px/1 var(--font-head);text-transform:uppercase;letter-spacing:.05em;padding:4px 6px;border-radius:4px;background:var(--surface2);color:var(--muted)}
-.bd.extra{background:var(--p3);color:var(--on-p)}
 .bd.ok{background:var(--ok);color:#fff}.bd.late{background:var(--late);color:#fff}.bd.bad{background:var(--bad);color:#fff}
 .more{width:40px;height:40px;border-radius:8px;font:700 20px/1 var(--font-body);color:var(--muted);display:grid;place-items:center}
 .edit{grid-column:1/-1;display:grid;gap:10px;padding:10px 6px 6px 0;border-top:1px dashed var(--line);margin-top:4px}
@@ -167,7 +166,7 @@ h1,h2,h3,p{margin:0}
 .nh{display:flex;align-items:center;gap:8px}
 .nh time{font:400 12px var(--font-mono);color:var(--muted)}
 .cat{font:600 11px/1 var(--font-head);text-transform:uppercase;letter-spacing:.05em;padding:4px 7px;border-radius:4px;color:#fff}
-.c-change{background:var(--p2)}.c-decision{background:var(--ok)}.c-order{background:var(--p3)}.c-question{background:var(--late)}
+.c-change{background:var(--p2)}.c-decision{background:var(--ok)}.c-order{background:var(--p3)}.c-question{background:var(--late)}.c-extra{background:var(--p4)}
 :root[data-theme="dark"] .cat{color:#111513}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .cat{color:#111513}}
 .note p{overflow-wrap:anywhere}
@@ -232,7 +231,6 @@ h1,h2,h3,p{margin:0}
         <div class="row">
           <button type="button" class="chip" id="newImp" data-act="newimp" aria-pressed="false">Важно</button>
           <button type="button" class="chip" id="newUrg" data-act="newurg" aria-pressed="false">Срочно</button>
-          <button type="button" class="chip" id="newExtra" data-act="newextra" aria-pressed="false">Допработы</button>
           <button type="button" class="chip" id="newRep" data-act="reptoggle" aria-pressed="false">↻ Повтор</button>
           <button type="button" class="chip" id="newSplit" data-act="newsplit" aria-pressed="false">Каждая строка отдельная задача</button>
         </div>
@@ -299,7 +297,7 @@ const nid=p=>p+Date.now().toString(36)+(nidc++).toString(36)+Math.random().toStr
 const clean=o=>JSON.parse(JSON.stringify(o));
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}};
 
-const CATS=[{k:'change',n:'Изменение',pl:'Изменения'},{k:'decision',n:'Решение',pl:'Решения'},{k:'order',n:'Поручение',pl:'Поручения'},{k:'question',n:'Вопрос',pl:'Вопросы'}];
+const CATS=[{k:'change',n:'Изменение',pl:'Изменения'},{k:'decision',n:'Решение',pl:'Решения'},{k:'order',n:'Поручение',pl:'Поручения'},{k:'question',n:'Вопрос',pl:'Вопросы'},{k:'extra',n:'Допработы',pl:'Допработы'}];
 const QS=[{n:1,l:'А',t:'Важно и срочно'},{n:2,l:'Б',t:'Важно, не срочно'},{n:3,l:'В',t:'Срочно, не важно'},{n:4,l:'Г',t:'Не важно, не срочно'}];
 const qOf=t=>t.imp&&t.urg?1:t.imp?2:t.urg?3:4;
 const ok=t=>t.o!=null?t.o:(t.c||0);
@@ -492,12 +490,12 @@ function renderRep(){
 }
 function addRepeated(lines,days,imp,urg){
   const now=Date.now(),arr=[];let k=0;
-  lines.forEach(tx=>{const g=nid('g');days.forEach(D=>{arr.push({id:nid('t'),text:tx,imp:imp,urg:urg,day:D,done:false,doneDate:null,from:null,g:g,rf:ui.rep.freq,x:!!ui.extra,c:now+(k++),u:now})})});
+  lines.forEach(tx=>{const g=nid('g');days.forEach(D=>{arr.push({id:nid('t'),text:tx,imp:imp,urg:urg,day:D,done:false,doneDate:null,from:null,g:g,rf:ui.rep.freq,c:now+(k++),u:now})})});
   backend.putTasks(ui.pid,arr);
 }
 function addTasks(lines,day,imp,urg){
   const now=Date.now();
-  lines.forEach((tx,i)=>putTask({id:nid('t'),text:tx,imp:imp,urg:urg,day:day,done:false,doneDate:null,from:null,x:!!ui.extra,c:now+i,u:now}));
+  lines.forEach((tx,i)=>putTask({id:nid('t'),text:tx,imp:imp,urg:urg,day:day,done:false,doneDate:null,from:null,c:now+i,u:now}));
 }
 function createProject(name){
   name=name.trim();if(!name)return;
@@ -546,7 +544,6 @@ function badges(t,D,T,st,showDay){
   if(st==='ok')b.push('<span class="bd ok">в срок</span>');
   if(t.done&&t.doneDate&&t.doneDate!==t.day)b.push('<span class="bd">выполнено '+fmtShort(t.doneDate)+'</span>');
   if(t.from&&t.from!==t.day)b.push('<span class="bd">с '+fmtShort(t.from)+'</span>');
-  if(t.x)b.push('<span class="bd extra">допработы</span>');
   if(t.g)b.push('<span class="bd">↻ '+({day:'ежедневно',wd:'по будням',wk:'еженедельно',mo:'ежемесячно'}[t.rf]||'повтор')+'</span>');
   if(showDay)b.push('<span class="bd">на '+fmtShort(t.day)+'</span>');
   return b.length?'<div class="bds">'+b.join('')+'</div>':'';
@@ -559,7 +556,6 @@ function editHtml(t,T){
   const id=esc(t.id),nf=t.g?S.tasks.filter(x=>x.g===t.g&&x.day>t.day).length:0;
   return '<div class="edit">'+
     '<label class="sr" for="ed-'+id+'">Текст задачи</label><textarea id="ed-'+id+'" class="grow li-ed" rows="5" data-field="text" data-id="'+id+'">'+esc(t.text)+'</textarea>'+
-    '<div class="row"><button class="chip" data-act="extra" data-id="'+id+'" aria-pressed="'+!!t.x+'">Допработы</button></div>'+
     (ui.view==='day'?'<div class="row"><button class="chip" data-act="star" data-id="'+id+'" aria-pressed="'+isMain(t,ui.day)+'">★ Главное на этот день</button></div>':'')+
     (ui.view==='day'&&t.g&&!isMain(t,ui.day)?'':'<div class="sub">Раздел</div><div class="row">'+['А · важно и срочно','Б · важно','В · срочно','Г · не важно'].map((x,i)=>'<button class="chip" data-act="sect" data-q="'+(i+1)+'" data-id="'+id+'" aria-pressed="'+(qOf(t)===i+1)+'">'+x+'</button>').join('')+'</div>')+
     (ui.view==='day'?(function(){const main=isMain(t,ui.day),grp=main||!!t.g,q=qOf(t),l=grp?grpList(t,ui.day):secList(ui.day,q),i=l.findIndex(x=>x.id===t.id);const upD=grp?i<=0:(q===1&&i===0),dnD=grp?i>=l.length-1:(q===4&&i===l.length-1);return '<div class="sub">'+(main?'Порядок в главных':(grp?'Порядок в повторяющихся':'Порядок в списке дня'))+'</div><div class="row"><button class="chip" data-act="up" data-id="'+id+'"'+(upD?' disabled':'')+'>▲ Выше</button><button class="chip" data-act="down" data-id="'+id+'"'+(dnD?' disabled':'')+'>▼ Ниже</button><button class="chip" data-act="top" data-id="'+id+'"'+(i<=0?' disabled':'')+'>'+(grp?'В начало':'В начало раздела')+'</button></div>'})():'')+
@@ -739,7 +735,7 @@ function syncAdd(){
   const inp=$('#newDay');if(inp&&document.activeElement!==inp&&!ui.addDay)inp.value=ui.day;
   $('#addForm').hidden=!ui.addOpen;$('#addToggle').setAttribute('aria-expanded',!!ui.addOpen);$('#addToggle').textContent=ui.addOpen?'Свернуть форму':'+ Новая задача';
   $('#newRep').setAttribute('aria-pressed',!!ui.rep.on);renderRep();
-  $('#newSplit').setAttribute('aria-pressed',!!ui.split);$('#newImp').setAttribute('aria-pressed',ui.imp);$('#newExtra').setAttribute('aria-pressed',!!ui.extra);$('#newUrg').setAttribute('aria-pressed',ui.urg);
+  $('#newSplit').setAttribute('aria-pressed',!!ui.split);$('#newImp').setAttribute('aria-pressed',ui.imp);$('#newUrg').setAttribute('aria-pressed',ui.urg);
 }
 function render(){
   const a=document.activeElement;let keep=null;
@@ -814,8 +810,6 @@ document.addEventListener('click',e=>{
     case 'delyes':backend.removeTask(ui.pid,id);ui.editId=null;ui.delId=null;S.tasks=S.tasks.filter(t=>t.id!==id);render();break;
     case 'newimp':ui.imp=!ui.imp;syncAdd();break;
     case 'newurg':ui.urg=!ui.urg;syncAdd();break;
-    case 'newextra':ui.extra=!ui.extra;syncAdd();break;
-    case 'extra':{const t=getTask(id);if(t){ui.focusId=id;putTask(Object.assign({},t,{x:!t.x,u:Date.now()}))}break}
     case 'addday':ui.addDay=true;$('#newDay').value=el.dataset.to==='today'?T:addDays(T,1);renderRep();break;
     case 'monthprev':ui.month=addMonths(ui.month,-1);render();break;
     case 'monthnext':ui.month=addMonths(ui.month,1);render();break;
@@ -874,7 +868,7 @@ document.addEventListener('submit',e=>{
       addTasks(lines,day,ui.imp,ui.urg);
       toast('Добавлено задач: '+lines.length+', день: '+fmtShort(day));
     }
-    $('#newText').value='';ui.imp=false;ui.urg=false;ui.extra=false;ui.addOpen=false;syncAdd();growAll();
+    $('#newText').value='';ui.imp=false;ui.urg=false;ui.addOpen=false;syncAdd();growAll();
   }else if(f.id==='noteForm'){
     const tx=$('#noteText').value.trim();if(!tx)return;
     const now=new Date();
