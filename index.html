@@ -895,12 +895,15 @@ function growOne(ta){
 }
 function growAll(){document.querySelectorAll('textarea.grow').forEach(growOne)}
 function insertAtCaret(ta,txt){
-  let ok=false;
-  try{ok=document.execCommand('insertText',false,txt)}catch(e){}
-  if(!ok){ta.setRangeText(txt,ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input',{bubbles:true}))}
+  ta.setRangeText(txt,ta.selectionStart,ta.selectionEnd,'end');
+  ta.dispatchEvent(new Event('input',{bubbles:true}));
 }
+let inList=false;
 function continueList(ta){
-  if(ta.selectionStart!==ta.selectionEnd)return false;
+  if(inList||ta.selectionStart!==ta.selectionEnd)return false;
+  inList=true;try{return continueList2(ta)}finally{inList=false}
+}
+function continueList2(ta){
   const v=ta.value,pos=ta.selectionStart,ls=v.lastIndexOf('\n',pos-1)+1,line=v.slice(ls,pos);
   const n=line.match(/^(\s*)(\d+)([.)])\s(.*)$/),b=n?null:line.match(/^(\s*)([-–—•*·▪])\s(.*)$/);
   const m=n||b;if(!m)return false;
